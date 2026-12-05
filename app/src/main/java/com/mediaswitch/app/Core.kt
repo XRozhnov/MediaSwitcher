@@ -12,7 +12,8 @@ class Vid(val codec: String, val w: Int, val h: Int, val fps: Double, var bytes:
 class Info(val duration: Double, val size: Long, val video: Vid?, val audio: List<Trk>, val subs: List<Trk>)
 
 class Fmt(
-    val title: String,
+    val titleRu: String,
+    val short: String,
     val ext: String,
     val mime: String,
     val kind: String,
@@ -21,7 +22,10 @@ class Fmt(
     val aEnc: List<String>,
     val aBps: Double,
     val sub: String?
-)
+) {
+    val title: String
+        get() = tr(titleRu)
+}
 
 class Item(val id: String, val uri: Uri, val name: String, val info: Info) {
     var audio: Int = 0
@@ -29,7 +33,11 @@ class Item(val id: String, val uri: Uri, val name: String, val info: Info) {
     var fmt: Int = 0
     var tree: String = ""
     var pos: Int = 10
-    var status: String = ""
+    var stCode: Int = 0
+    var pct: Int = 0
+    var outPath: String = ""
+    var outRef: String = ""
+    var outIsUri: Boolean = false
     var err: String = ""
     var thumb: String = ""
 }
@@ -44,7 +52,8 @@ class JEntry(
     var aud: String,
     var res: String,
     var time: String,
-    var thumb: String
+    var thumb: String,
+    var path: String = ""
 )
 
 class JSession(var title: String, val entries: MutableList<JEntry>)
@@ -52,33 +61,34 @@ class JSession(var title: String, val entries: MutableList<JEntry>)
 private val AAC: List<String> = listOf("-c:a", "aac", "-b:a", "320k")
 private val PCM: List<String> = listOf("-c:a", "pcm_s16le")
 private val STD: Set<String> = setOf("aac", "mp3", "ac3", "eac3")
+private val SAFE: Set<String> = setOf("aac", "mp3")
 
 // aOk: null = копировать любой звук; пустое множество = всегда перекодировать.
 // aBps: -1 = PCM, -2 = FLAC, иначе битрейт перекодирования.
 val FORMATS: List<Fmt> = listOf(
-    Fmt("MP4 · видео без перекодирования", "mp4", "video/mp4", "copy", true, STD, AAC, 320000.0, "mov_text"),
-    Fmt("MKV · всё без перекодирования", "mkv", "video/x-matroska", "copy", true, null, emptyList(), 0.0, "copy"),
-    Fmt("MOV · видео без перекодирования", "mov", "video/quicktime", "copy", true, setOf("aac"), AAC, 320000.0, "mov_text"),
-    Fmt("MOV · звук PCM без потерь (для монтажа)", "mov", "video/quicktime", "copy", true, emptySet(), PCM, -1.0, null),
-    Fmt("AVI · видео без перекодирования", "avi", "video/x-msvideo", "copy", true, setOf("ac3", "mp3"), listOf("-c:a", "ac3", "-b:a", "448k"), 448000.0, null),
-    Fmt("TS · без перекодирования", "ts", "video/mp2t", "copy", true, STD, AAC, 320000.0, null),
-    Fmt("MOV · ProRes 422 HQ (для монтажа, большой)", "mov", "video/quicktime", "prores", true, emptySet(), PCM, -1.0, null),
-    Fmt("Только звук · WAV", "wav", "audio/x-wav", "audio", false, emptySet(), PCM, -1.0, null),
-    Fmt("Только звук · FLAC", "flac", "audio/flac", "audio", false, emptySet(), listOf("-c:a", "flac"), -2.0, null),
-    Fmt("Только звук · M4A (AAC)", "m4a", "audio/mp4", "audio", false, setOf("aac"), AAC, 320000.0, null)
+    Fmt("MP4 · видео без перекодирования", "MP4", "mp4", "video/mp4", "copy", true, STD, AAC, 320000.0, "mov_text"),
+    Fmt("MKV · всё без перекодирования", "MKV", "mkv", "video/x-matroska", "copy", true, null, AAC, 320000.0, "copy"),
+    Fmt("MOV · видео без перекодирования", "MOV", "mov", "video/quicktime", "copy", true, setOf("aac"), AAC, 320000.0, "mov_text"),
+    Fmt("MOV · звук PCM без потерь (для монтажа)", "MOV PCM", "mov", "video/quicktime", "copy", true, emptySet(), PCM, -1.0, null),
+    Fmt("AVI · видео без перекодирования", "AVI", "avi", "video/x-msvideo", "copy", true, setOf("ac3", "mp3"), listOf("-c:a", "ac3", "-b:a", "448k"), 448000.0, null),
+    Fmt("TS · без перекодирования", "TS", "ts", "video/mp2t", "copy", true, STD, AAC, 320000.0, null),
+    Fmt("MOV · ProRes 422 HQ (для монтажа, большой)", "ProRes", "mov", "video/quicktime", "prores", true, emptySet(), PCM, -1.0, null),
+    Fmt("Только звук · WAV", "WAV", "wav", "audio/x-wav", "audio", false, emptySet(), PCM, -1.0, null),
+    Fmt("Только звук · FLAC", "FLAC", "flac", "audio/flac", "audio", false, emptySet(), listOf("-c:a", "flac"), -2.0, null),
+    Fmt("Только звук · M4A (AAC)", "M4A", "m4a", "audio/mp4", "audio", false, setOf("aac"), AAC, 320000.0, null)
 )
 
 val TEXT_SUBS: Set<String> = setOf("subrip", "ass", "ssa", "mov_text", "webvtt", "text", "srt")
 
 fun hs(n: Long): String {
     var v = n.toDouble()
-    val u = arrayOf("Б", "КБ", "МБ", "ГБ", "ТБ")
+    val u = tr("Б|КБ|МБ|ГБ|ТБ").split("|")
     var i = 0
     while (v >= 1024.0 && i < 4) {
         v /= 1024.0
         i++
     }
-    return if (i == 0) "${v.toLong()} Б" else String.format(Locale.US, "%.2f %s", v, u[i])
+    return if (i == 0) "${v.toLong()} ${u[0]}" else String.format(Locale.US, "%.2f %s", v, u[i])
 }
 
 fun hms(t: Double): String {
@@ -88,20 +98,20 @@ fun hms(t: Double): String {
 
 fun aLabel(i: Int, t: Trk): String {
     val ch = when (t.ch) {
-        1 -> "моно"
+        1 -> tr("моно")
         2 -> "2.0"
         6 -> "5.1"
         8 -> "7.1"
         else -> "${t.ch}ch"
     }
     val lang = if (t.lang.isEmpty()) "??" else t.lang
-    val title = if (t.title.isEmpty()) "без названия" else t.title
+    val title = if (t.title.isEmpty()) tr("без названия") else t.title
     return "${i + 1}. $lang · ${t.codec.uppercase(Locale.ROOT)} $ch · $title"
 }
 
 fun sLabel(i: Int, t: Trk): String {
     val lang = if (t.lang.isEmpty()) "??" else t.lang
-    val title = if (t.title.isEmpty()) "без названия" else t.title
+    val title = if (t.title.isEmpty()) tr("без названия") else t.title
     return "${i + 1}. $lang · ${t.codec} · $title"
 }
 
@@ -114,8 +124,10 @@ fun defaultAudio(info: Info): Int {
 }
 
 fun audioCopy(f: Fmt, t: Trk): Boolean {
+    if (Cfg.amode == 2) return false
     val ok = f.aOk ?: return true
-    return ok.contains(t.codec)
+    if (!ok.contains(t.codec)) return false
+    return Cfg.amode == 1 || SAFE.contains(t.codec)
 }
 
 fun subIdx(m: Item, f: Fmt): List<Int> {
@@ -192,7 +204,12 @@ fun buildArgs(inp: String, m: Item, out: String): Array<String> {
         val t = info.audio[m.audio]
         a.add("-map")
         a.add("0:a:" + m.audio)
-        if (audioCopy(f, t)) a.addAll(listOf("-c:a", "copy")) else a.addAll(f.aEnc)
+        if (audioCopy(f, t)) {
+            a.addAll(listOf("-c:a", "copy"))
+        } else {
+            a.addAll(f.aEnc)
+            if (Cfg.amode == 2) a.addAll(listOf("-ac", "2"))
+        }
         a.addAll(listOf("-disposition:a:0", "default"))
     }
     val subs = subIdx(m, f)
