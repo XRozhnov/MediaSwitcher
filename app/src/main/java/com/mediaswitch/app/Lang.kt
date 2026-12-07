@@ -162,5 +162,11 @@ private val DICT: Map<String, Array<String>> = mapOf(
     "Насыщенность" to arrayOf("Saturation", "Насиченість", "Saturación", "Sättigung"),
     "Яркость" to arrayOf("Brightness", "Яскравість", "Brillo", "Helligkeit"),
     "Применить" to arrayOf("Apply", "Застосувати", "Aplicar", "Anwenden"),
+    "Обрезка: %s" to arrayOf("Trim: %s", "Обрізка: %s", "Recorte: %s", "Kürzen: %s"),
+    "весь файл" to arrayOf("whole file", "весь файл", "archivo completo", "ganze Datei"),
+    "конец" to arrayOf("end", "кінець", "final", "Ende"),
+    "Начало (сек или ч:мм:сс)" to arrayOf("Start (sec or h:mm:ss)", "Початок (сек або г:хх:сс)", "Inicio (seg o h:mm:ss)", "Start (Sek. oder h:mm:ss)"),
+    "Конец (пусто = до конца)" to arrayOf("End (empty = to the end)", "Кінець (порожньо = до кінця)", "Final (vacío = hasta el final)", "Ende (leer = bis zum Ende)"),
+    "Неверное время" to arrayOf("Invalid time", "Невірний час", "Hora no válida", "Ungültige Zeit"),
     "По умолчанию" to arrayOf("Default", "За замовчуванням", "Predeterminada", "Standard")
 )

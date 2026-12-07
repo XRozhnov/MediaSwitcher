@@ -290,6 +290,7 @@ class MainActivity : Activity() {
         col.addView(ui.text(FORMATS[m.fmt].title, 12f, ui.p.sub, false))
         val st = ui.text(statusText(m), 13f, ui.p.text, true)
         statusViews[m.id] = st
+        if (m.trimStart > 0.0 || m.trimEnd > 0.0) col.addView(ui.text("✂ " + trimText(m), 12f, ui.acc, false))
         col.addView(st)
         if (m.outPath.isNotEmpty()) col.addView(ui.text("→ " + m.outPath, 12f, ui.p.sub, false))
         row.addView(col, lp(0, WRAP, 1f))
@@ -449,6 +450,7 @@ class MainActivity : Activity() {
                     renderList()
                 }
             }
+            addRow(box, d, tf("Обрезка: %s", trimText(m)), false) { trimDialog(m) }
             addRow(box, d, tf("Папка: %s", folderName(m.tree)), false) {
                 chooseFolder(tr("Куда сохранить этот файл")) { s ->
                     m.tree = s
@@ -477,6 +479,39 @@ class MainActivity : Activity() {
                 if (!busy) {
                     items.remove(m)
                     renderList()
+                }
+            }
+        }
+    }
+
+    private fun trimText(m: Item): String {
+        if (m.trimStart <= 0.0 && m.trimEnd <= 0.0) return tr("весь файл")
+        return hms(m.trimStart) + " – " + (if (m.trimEnd > 0.0) hms(m.trimEnd) else tr("конец"))
+    }
+
+    private fun trimDialog(m: Item) {
+        val startInit = if (m.trimStart > 0.0) hms(m.trimStart) else "0"
+        ask(tr("Начало (сек или ч:мм:сс)"), startInit) { s ->
+            val st = parseTime(s)
+            if (st == null || st < 0.0 || st >= m.info.duration) {
+                toast(tr("Неверное время"))
+            } else {
+                val endInit = if (m.trimEnd > 0.0) hms(m.trimEnd) else ""
+                ask(tr("Конец (пусто = до конца)"), endInit) { e ->
+                    if (e.isEmpty()) {
+                        m.trimStart = st
+                        m.trimEnd = 0.0
+                        renderList()
+                    } else {
+                        val en = parseTime(e)
+                        if (en == null || en <= st) {
+                            toast(tr("Неверное время"))
+                        } else {
+                            m.trimStart = st
+                            m.trimEnd = if (en >= m.info.duration) 0.0 else en
+                            renderList()
+                        }
+                    }
                 }
             }
         }
@@ -712,7 +747,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val jobs = ArrayList<Item>(items)
         var total = 0.0
-        for (m in jobs) total += if (m.info.duration > 0.0) m.info.duration else 1.0
+        for (m in jobs) total += if (effDur(m) > 0.0) effDur(m) else 1.0
         runJob(jobs, 0, 0.0, total)
     }
 
@@ -744,7 +779,7 @@ class MainActivity : Activity() {
         }
         val m = jobs[i]
         val f = FORMATS[m.fmt]
-        val dur = if (m.info.duration > 0.0) m.info.duration else 1.0
+        val dur = if (effDur(m) > 0.0) effDur(m) else 1.0
         val next = done + dur
         var inp: String? = null
         try {

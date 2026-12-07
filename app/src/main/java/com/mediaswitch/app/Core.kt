@@ -33,6 +33,8 @@ class Item(val id: String, val uri: Uri, val name: String, val info: Info) {
     var fmt: Int = 0
     var tree: String = ""
     var pos: Int = 10
+    var trimStart: Double = 0.0
+    var trimEnd: Double = 0.0
     var stCode: Int = 0
     var pct: Int = 0
     var outPath: String = ""
@@ -147,6 +149,25 @@ fun subIdx(m: Item, f: Fmt): List<Int> {
     return res
 }
 
+fun effDur(m: Item): Double {
+    val d = m.info.duration
+    val e = if (m.trimEnd > 0.0 && m.trimEnd < d) m.trimEnd else d
+    val r = e - m.trimStart
+    return if (r > 0.0) r else d
+}
+
+fun parseTime(s: String): Double? {
+    val t = s.trim().replace(',', '.')
+    if (t.isEmpty()) return null
+    try {
+        var v = 0.0
+        for (x in t.split(":")) v = v * 60.0 + x.toDouble()
+        return v
+    } catch (e: Exception) {
+        return null
+    }
+}
+
 fun estimate(m: Item): Long {
     val f = FORMATS[m.fmt]
     val info = m.info
@@ -177,6 +198,7 @@ fun estimate(m: Item): Long {
         }
     }
     if (subIdx(m, f).isNotEmpty()) total += 51200.0
+    if (d > 0.0) total = total * effDur(m) / d
     return total.toLong()
 }
 
@@ -185,6 +207,10 @@ fun buildArgs(inp: String, m: Item, out: String): Array<String> {
     val info = m.info
     val a = ArrayList<String>()
     a.add("-y")
+    if (m.trimStart > 0.0) {
+        a.add("-ss")
+        a.add(String.format(Locale.US, "%.3f", m.trimStart))
+    }
     a.add("-i")
     a.add(inp)
     val v = info.video
@@ -223,6 +249,13 @@ fun buildArgs(inp: String, m: Item, out: String): Array<String> {
         a.add(sc)
     }
     a.addAll(listOf("-map_metadata", "0"))
+    if (m.trimStart > 0.0 || m.trimEnd > 0.0) {
+        a.addAll(listOf("-avoid_negative_ts", "make_zero"))
+        if (m.trimEnd > 0.0) {
+            a.add("-t")
+            a.add(String.format(Locale.US, "%.3f", effDur(m)))
+        }
+    }
     a.add(out)
     return a.toTypedArray()
 }
